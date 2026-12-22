@@ -41,10 +41,19 @@ public class ODataNextLinkTests
 
 	[Theory]
 	[InlineData("https://elsewhere.example.com/api/data/v9.1/accounts")]
-	[InlineData("http://contoso.crm11.dynamics.com/api/data/v9.1/accounts")]
 	[InlineData("https://contoso.crm11.dynamics.com:8443/api/data/v9.1/accounts")]
-	public void Read_ALinkToAnotherSchemeHostOrPort_Throws(string link)
+	public void Read_ALinkToAnotherHostOrPort_Throws(string link)
 	{
+		var act = () => Read($$"""{"@odata.nextLink":"{{link}}"}""");
+
+		act.Should().Throw<InvalidOperationException>().WithMessage("*not followed*");
+	}
+
+	[Fact]
+	public void Read_ALinkToAnotherScheme_Throws()
+	{
+		var link = new UriBuilder(BaseAddress) { Scheme = Uri.UriSchemeHttp, Port = -1 }.Uri.AbsoluteUri + "accounts";
+
 		var act = () => Read($$"""{"@odata.nextLink":"{{link}}"}""");
 
 		act.Should().Throw<InvalidOperationException>().WithMessage("*not followed*");
