@@ -77,17 +77,33 @@ public class MicrosoftDynamicsClient : IDisposable
 		=> FindEntriesAsync(query, CancellationToken.None);
 
 	/// <summary>
-	/// Finds multiple entries using a raw OData query string.
+	/// Finds multiple entries using a raw OData query string, following every @odata.nextLink so that all pages are returned.
 	/// </summary>
 	/// <param name="query">The raw OData query (e.g., "incidents?$filter=statecode eq 0").</param>
 	/// <param name="cancellationToken">Cancellation token.</param>
-	/// <returns>The matching entities as dictionaries.</returns>
+	/// <returns>The matching entities as dictionaries, from every page.</returns>
+	/// <exception cref="InvalidOperationException">A next page link is on another host, or repeats a page already read.</exception>
 	public async Task<IEnumerable<IDictionary<string, object?>>> FindEntriesAsync(
 		string query,
 		CancellationToken cancellationToken)
 	{
-		var document = await ODataClient.GetRawAsync(query, null, cancellationToken).ConfigureAwait(false);
-		return ODataJsonParser.ParseCollection(document);
+		var entries = new List<IDictionary<string, object?>>();
+		var pagesRead = new HashSet<string>(StringComparer.Ordinal);
+		string? url = query;
+
+		while (url is not null)
+		{
+			using var document = await ODataClient.GetRawAsync(url, null, cancellationToken).ConfigureAwait(false);
+			entries.AddRange(ODataJsonParser.ParseCollection(document));
+
+			url = ODataNextLink.Read(document, _httpClient.BaseAddress!);
+			if (url is not null && !pagesRead.Add(url))
+			{
+				throw new InvalidOperationException($"The next page link '{url}' repeats a page already read, so paging stopped.");
+			}
+		}
+
+		return entries;
 	}
 
 	/// <summary>
